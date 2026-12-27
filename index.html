@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>话语地图</title>
+<style>
+:root{--bg:#f7f6f2;--card:#fff;--ink:#232936;--muted:#697284;--line:#e2e1da;--accent:#2f5d8a;--soft:#eef4fa;--hi:#ffe08a;--warn:#b4531a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.65 "Segoe UI","Microsoft YaHei",sans-serif}
+.wrap{max-width:1260px;margin:0 auto;padding:20px 24px 50px}
+h1{margin:0;font-size:21px;font-family:Georgia,serif}
+.sub{color:var(--muted);font-size:12.5px;margin:3px 0 14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 15px;margin-bottom:11px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+select,textarea{border:1px solid var(--line);border-radius:5px;padding:6px 9px;font:inherit;background:#fff;color:var(--ink)}
+select{max-width:250px}
+textarea{width:100%;min-height:80px;resize:vertical;font-size:13px;line-height:1.7}
+button,.btn{border:1px solid var(--ink);background:var(--ink);color:#fff;padding:6px 12px;border-radius:5px;cursor:pointer;font-size:12.5px;display:inline-block}
+button.ghost,.btn.ghost{background:#fff;color:var(--ink)}
+button.sm{padding:3px 9px;font-size:12px}
+.label,.note,.stat{font-size:12px;color:var(--muted)}
+.tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:10px;border:1px solid var(--line);background:var(--soft);color:var(--accent);white-space:nowrap}
+table{width:100%;border-collapse:collapse}
+th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top;font-size:12.5px}
+th{font-size:11.5px;color:var(--muted);font-weight:600;background:var(--soft)}
+td.n{text-align:center;font-variant-numeric:tabular-nums}
+td.cell{cursor:pointer;text-align:center;font-weight:600;color:var(--accent);background:var(--soft)}
+td.cell.zero{color:#b9bec7;background:transparent;font-weight:400}
+td.cell.on{background:var(--hi);color:var(--ink)}
+td.src,td.tgt{font-weight:600;color:var(--accent);word-break:break-word}
+td.txt{font-family:Georgia,"Songti SC",serif;line-height:1.6}
+mark{background:var(--hi);padding:0 2px;border-radius:2px}
+.clue{display:block;font-size:11px;color:var(--muted);margin-top:2px}
+.pill{font-size:11.5px;border:1px solid var(--line);background:#fff;border-radius:12px;padding:2px 9px;cursor:pointer}
+.pill.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.pills{display:flex;gap:5px;flex-wrap:wrap;margin-top:8px}
+.statline{display:flex;gap:18px;flex-wrap:wrap;font-size:12.5px;color:var(--muted);margin:6px 0 9px}
+.statline b{color:var(--ink);font-size:15px}
+.bar{height:7px;background:var(--soft);border-radius:4px;overflow:hidden;margin-top:3px}
+.bar>i{display:block;height:100%;background:var(--accent)}
+.bar>i.w{background:var(--warn)}
+pre{white-space:pre-wrap;font:12px/1.6 Consolas,monospace;background:var(--soft);border:1px solid var(--line);padding:9px;border-radius:5px;max-height:200px;overflow:auto}
+details summary{cursor:pointer;font-size:13px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>话语地图</h1>
+<div class="sub">逐句提取多来源话语的发出者、内容与指向，呈现交叉分布，并支持人工裁定与导出。</div>
+
+<div class="card">
+  <div class="row"><b style="font-size:14px">语料来源</b><span class="note">粘贴文本、导入文件或语音录入</span></div>
+  <textarea id="input" placeholder="粘贴文本后添加为来源；支持批量拖入 .txt / .md / .csv / .html 文件"></textarea>
+  <div class="row" style="margin-top:7px">
+    <button id="add">添加来源</button>
+    <label class="btn ghost">导入文件<input type="file" id="files" multiple accept=".txt,.md,.csv,.html" hidden></label>
+    <button class="ghost" id="mic">语音录入</button>
+    <span class="label">示例语料</span><select id="passage"></select>
+    <span style="flex:1"></span><span class="stat" id="cmsg"></span>
+  </div>
+  <div class="pills" id="srcList"></div>
+</div>
+
+<div class="card">
+  <div class="row"><b style="font-size:14px">交叉分布</b><span class="note">行＝指向，列＝语料来源，格内为频次；点击可回链原句</span></div>
+  <div class="statline" id="stats"></div>
+  <div style="overflow-x:auto"><table id="mapTable"></table></div>
+  <div class="note" id="cellMsg" style="margin-top:6px"></div>
+</div>
+
+<div class="card">
+  <div class="row"><b style="font-size:14px">话语记录</b>
+    <label class="note"><input type="checkbox" id="onlyUnsure"> 仅显示待裁定</label>
+    <span style="flex:1"></span>
+    <button class="ghost sm" id="csv">导出 CSV</button>
+    <button class="sm" id="md">复制 Markdown</button>
+    <span class="stat" id="count"></span>
+  </div>
+  <div style="overflow-x:auto;margin-top:6px"><table>
+    <thead><tr><th>来源</th><th>句序</th><th>类型</th><th>发出者</th><th>话语内容</th><th>指向</th><th>人工裁定</th><th>原句</th></tr></thead>
+    <tbody id="tbody"></tbody></table></div>
+</div>
+
+<div class="card"><details><summary>导出内容预览</summary><pre id="preview"></pre></details></div>
+</div>
+<script>
+const DATA={"passages": [{"id": "emma_1", "label": "Jane Austen, Emma (1815), ch. I", "text": "How was she to bear the change?—It was true that her friend was going only half a mile from them; but Emma was aware that great must be the difference between a Mrs. Weston, only half a mile from them, and a Miss Taylor in the house; and with all her advantages, natural and domestic, she was now in great danger of suffering from intellectual solitude. She dearly loved her father, but he was no companion for her. He could not meet her in conversation, rational or playful."}, {"id": "emma_4", "label": "Jane Austen, Emma (1815), ch. IV", "text": "Mr. Elton was the very person fixed on by Emma for driving the young farmer out of Harriet’s head. She thought it would be an excellent match; and only too palpably desirable, natural, and probable, for her to have much merit in planning it. She feared it was what every body else must think of and predict. It was not likely, however, that any body should have equalled her in the date of the plan, as it had entered her brain during the very first evening of Harriet’s coming to Hartfield. The longer she considered it, the greater was her sense of its expediency. Mr. Elton’s situation was most suitable, quite the gentleman himself, and without low connexions; at the same time, not of any family that could fairly object to the doubtful birth of Harriet. He had a comfortable home for her, and Emma imagined a very sufficient income; for though the vicarage of Highbury was not large, he was known to have some independent property; and she thought very highly of him as a good-humoured, well-meaning, respectable young man, without any deficiency of useful understanding or knowledge of the world."}, {"id": "emma_8", "label": "Jane Austen, Emma (1815), ch. VIII", "text": "He had frightened her a little about Mr. Elton; but when she considered that Mr. Knightley could not have observed him as she had done, neither with the interest, nor (she must be allowed to tell herself, in spite of Mr. Knightley’s pretensions) with the skill of such an observer on such a question as herself, that he had spoken it hastily and in anger, she was able to believe, that he had rather said what he wished resentfully to be true, than what he knew any thing about. He certainly might have heard Mr. Elton speak with more unreserve than she had ever done, and Mr. Elton might not be of an imprudent, inconsiderate disposition as to money matters; he might naturally be rather attentive than otherwise to them; but then, Mr. Knightley did not make due allowance for the influence of a strong passion at war with all interested motives. Mr. Knightley saw no such passion, and of course thought nothing of its effects; but she saw too much of it to feel a doubt of its overcoming any hesitations that a reasonable prudence might originally suggest; and more than a reasonable, becoming degree of prudence, she was very sure did not belong to Mr. Elton."}, {"id": "emma_11", "label": "Jane Austen, Emma (1815), ch. XI", "text": "Mr. Elton must now be left to himself. It was no longer in Emma’s power to superintend his happiness or quicken his measures. The coming of her sister’s family was so very near at hand, that first in anticipation, and then in reality, it became henceforth her prime object of interest; and during the ten days of their stay at Hartfield it was not to be expected—she did not herself expect—that any thing beyond occasional, fortuitous assistance could be afforded by her to the lovers. They might advance rapidly if they would, however; they must advance somehow or other whether they would or no. She hardly wished to have more leisure for them. There are people, who the more you do for them, the less they will do for themselves."}, {"id": "middlemarch_1", "label": "George Eliot, Middlemarch (1871), ch. I", "text": "And how should Dorothea not marry?—a girl so handsome and with such prospects? Nothing could hinder it but her love of extremes, and her insistence on regulating life according to notions which might cause a wary man to hesitate before he made her an offer, or even might lead her at last to refuse all offers. A young lady of some birth and fortune, who knelt suddenly down on a brick floor by the side of a sick laborer and prayed fervidly as if she thought herself living in the time of the Apostles—who had strange whims of fasting like a Papist, and of sitting up at night to read old theological books! Such a wife might awaken you some fine morning with a new scheme for the application of her income which would interfere with political economy and the keeping of saddle-horses: a man would naturally think twice before he risked himself in such fellowship. Women were expected to have weak opinions; but the great safeguard of society and of domestic life was, that opinions were not acted on. Sane people did what their neighbors did, so that if any lunatics were at large, one might know and avoid them."}, {"id": "middlemarch_5", "label": "George Eliot, Middlemarch (1871), ch. V", "text": "Nevertheless before the evening was at an end she was very happy. In an hour’s tête-à-tête with Mr. Casaubon she talked to him with more freedom than she had ever felt before, even pouring out her joy at the thought of devoting herself to him, and of learning how she might best share and further all his great ends. Mr. Casaubon was touched with an unknown delight (what man would not have been?) at this childlike unrestrained ardor: he was not surprised (what lover would have been?) that he should be the object of it."}, {"id": "middlemarch_7", "label": "George Eliot, Middlemarch (1871), ch. VII", "text": "Dorothea seized this as a precious permission. She would not have asked Mr. Casaubon at once to teach her the languages, dreading of all things to be tiresome instead of helpful; but it was not entirely out of devotion to her future husband that she wished to know Latin and Greek. Those provinces of masculine knowledge seemed to her a standing-ground from which all truth could be seen more truly. As it was, she constantly doubted her own conclusions, because she felt her own ignorance: how could she be confident that one-roomed cottages were not for the glory of God, when men who knew the classics appeared to conciliate indifference to the cottages with zeal for the glory? Perhaps even Hebrew might be necessary—at least the alphabet and a few roots—in order to arrive at the core of things, and judge soundly on the social duties of the Christian. And she had not reached that point of renunciation at which she would have been satisfied with having a wise husband: she wished, poor child, to be wise herself. Miss Brooke was certainly very naive with all her alleged cleverness. Celia, whose mind had never been thought too powerful, saw the emptiness of other people’s pretensions much more readily. To have in general but little feeling, seems to be the only security against feeling too much on any particular occasion."}], "default_passage": "emma_4", "extras": [{"id": "discussion", "label": "课堂讨论（示例语料）", "text": "Some critics claim that the match between Harriet and Mr. Elton is ill-judged. The narrator never states this directly. Many readers believe the prospects of Dorothea are limited by her marriage. It was said that Harriet's birth was doubtful. According to the report, opinions about the match have changed over time. A student asked whether the plan was really desirable. Scholars argue that the judgment of Emma is repeatedly corrected. The narrator observes that Highbury offers few companions."}]};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const q=s=>String(s).replace(/[.*+?^${}()|[\]\\/]/g,'\\$&');
+const trimLen=(s,n)=>{s=String(s).replace(/\s+/g,' ').trim();return s.length>n?s.slice(0,n).replace(/\s+\S*$/,'')+'…':s;};
+
+const QUOTED=/["“][^"”]{2,}["”]|['‘][^'’]{2,}['’]|「[^」]{2,}」|『[^』]{2,}』/;
+const EN_FRAME=/\b(?:according to|it (?:is|was) (?:said|reported|believed|thought|argued|claimed)|they say|people say|said|says|say|stated|states|state|claimed|claims|claim|argued|argues|argue|asserted|asserts|assert|maintained|maintains|maintain|reported|reports|report|announced|announces|announce|declared|declares|declare|believed|believes|believe|thought|thinks|think|considered|considers|consider|felt|feels|feel|knew|knows|know|wondered|wonders|wonder|feared|fears|fear|hoped|hopes|hope|wished|wishes|wish|supposed|supposes|suppose|suggested|suggests|suggest|noted|notes|note|observed|observes|observe|wrote|writes|write|admitted|admits|admit|denied|denies|deny|doubted|doubts|doubt|expected|expects|expect|questioned|questions|question|debated|debates|debate|disputed|disputes|dispute)\b/i;
+const ZH_FRAME=/(?:有人认为|普遍认为|一般认为|通常认为|有人说|据说|据[^\s，,]{1,12}(?:称|说|报道|统计)|据称|认为|指出|声称|宣称|表示|主张|强调|承认|否认|怀疑|相信|觉得|感到|希望|担心|提出|写道|记载|断言|建议|要求|报道|声明|评论|解释|讨论|考虑|说道|(?<![小据])说(?!明|法))/;
+const EN_MODAL=/\b(?:must|should|would|might|could|ought|certainly|of course|naturally|surely|hardly|perhaps|probably|indeed|no doubt|doubtless|obviously|clearly|undoubtedly|arguably|likely|unlikely|never|important|significant|true|false|wrong|right|possible|impossible|necessary|difficult|easy|reliable|ambiguous|ironic|reasonable|desirable|doubtful|optimistic|uncertain|probable|suitable|rash|excellent|wise|strange)\b/gi;
+const ZH_MODAL=/(?:必然|应该|应当|或许|也许|显然|无疑|恐怕|其实|事实上|大概|一定|并不|并非|绝不|重要|可靠|合理|荒谬|正确|错误|明显|突出|深刻|复杂|矛盾|模糊|讽刺|恰当|可疑|乐观|悲观|可能|难以|值得)/g;
+const EN_GENERIC=/\b(?:people|one|a man|a woman|any body|anybody|every body|everybody|somebody|some|many|most|critics|scholars|readers|the public)\b/gi;
+const ZH_GENERIC=/(?:人们|有人|大家|许多人|世人|普遍|一般|通常|学界|读者|众人)/g;
+const QUESTION=/[?？]|\b(?:how|why|what|whether|who|where|when)\b|^(?:为什么|是否|如何|什么|难道|谁|哪里|怎样)/i;
+const DECLARE=/\b(?:said|says|say|state|states|stated|claim|claims|claimed|argue|argues|argued|assert|asserted|maintain|maintained|report|reported|announce|announced|declare|declared|according to|it (?:is|was) (?:said|reported|believed|thought|argued|claimed)|they say|people say)\b|(?:认为|指出|声称|宣称|表示|主张|报道|声明|断言|写道|记载|提出|建议|要求)/i;
+const DISCUSS=/\b(?:consider|considered|question|questioned|debate|debated|whether|issue|matter|subject|objection|doubt|doubted|dispute|disputed)\b|(?:是否|争议|讨论|怀疑|考虑|质疑)/i;
+
+function first(re,s){return new RegExp(re.source,re.flags.replace('g','')).exec(s);}
+function hits(re,s){const f=re.flags.includes('g')?re.flags:re.flags+'g';return [...new Set(s.match(new RegExp(re.source,f))||[])];}
+function sentences(t){
+  const out=[];let buf='',q=null;
+  const OPEN={'“':'”','「':'」','『':'』','‘':'’'};
+  t=String(t);
+  for(let i=0;i<t.length;i++){
+    const ch=t[i];
+    if(ch==='"')q=q==='"'?null:'"';
+    else if(!q&&OPEN[ch])q=OPEN[ch];
+    else if(q&&ch===q)q=null;
+    if(!q&&/[。！？；.!?;]/.test(ch)){
+      const cn=/[。！？；]/.test(ch);
+      if(!cn&&/(?:Mr|Mrs|Miss|Dr|Prof|St)$/.test(buf)){buf+=ch;continue;}
+      const nx=t[i+1];
+      if(cn||nx===undefined||/\s/.test(nx)||/["”」』]/.test(nx)||/[。！？；.!?;]/.test(nx)){
+        buf+=ch;if(buf.trim())out.push(buf.trim());buf='';continue;
+      }
+    }
+    buf+=ch;
+    if(!q&&/[」』”]/.test(ch)&&/[一-龥]/.test(t[i+1]||'')){if(buf.trim())out.push(buf.trim());buf='';continue;}
+    if(!q&&/\n/.test(ch)){if(buf.trim())out.push(buf.trim());buf='';}
+  }
+  if(buf.trim())out.push(buf.trim());
+  return out;
+}
+function frameAt(s){
+  const a=first(EN_FRAME,s),b=first(ZH_FRAME,s);
+  if(a&&(!b||a.index<=b.index))return {idx:a.index,word:a[0]};
+  if(b)return {idx:b.index,word:b[0]};
+  return null;
+}
+function signals(s){
+  const list=[...hits(EN_MODAL,s),...hits(ZH_MODAL,s),...hits(EN_GENERIC,s),...hits(ZH_GENERIC,s)];
+  const f=frameAt(s);if(f)list.push(f.word);
+  if(QUESTION.test(s))list.push('?');
+  return [...new Set(list.filter(x=>x))];
+}
+function typeOf(s,sig){
+  if(QUOTED.test(s))return '引述';
+  if(DECLARE.test(s))return '声明';
+  if(/[?？]/.test(s)||/^(?:why|what|whether|how|who|where|when)\b|^(?:为什么|是否|如何|什么|难道|谁|哪里|怎样)/i.test(s))return '疑问';
+  if(DISCUSS.test(s))return '讨论';
+  if(/it (?:is|was) (?:said|reported|believed|thought|argued|claimed)|they say|people say|据说|有人认为|普遍认为|一般认为|通常认为|有人说/i.test(s)||hits(EN_GENERIC,s).length||hits(ZH_GENERIC,s).length)return '公论';
+  return '观点';
+}
+function cleanLead(s){
+  let t=String(s).replace(/^[\s"“‘'「『—–\-.,，;；:：]+/,'')
+    .replace(/^(?:However|But|And|Yet|So|Then|Now|Indeed|Nevertheless|Moreover|Therefore)\s*,\s*/i,'')
+    .replace(/^(?:and|but|or|for|nor|yet|so)\s+/i,'')
+    .replace(/^(?:但是|然而|不过|因此|所以|而且)[，,]?\s*/,'').trim();
+  t=t.replace(/[,\s:：]+$/,'');
+  if(/[一-龥]/.test(t))return trimLen(t,20);
+  const w=t.split(/\s+/);return w.slice(0,8).join(' ').replace(/[,\s]+$/,'');
+}
+function subjectOf(s,f){
+  if(QUOTED.test(s)){
+    const a=s.match(/[”"」』]\s*,?\s*(?:said|says|asked|replied|cried|exclaimed|wrote|写道|说道|说|称)\s+([^,.!?;，。！？；]{2,30})/);
+    if(a)return trimLen(a[1],30);
+    const b=s.match(/^([^"“「『]{2,30}?)\s*(?:said|says|asked|replied|wrote|写道|说道|说|称)\s*[,:：]?\s*["“「『]/);
+    if(b)return trimLen(b[1],30);
+    const c=s.match(/^([^「」：:]{2,20})[：:]\s*[「“"]/);
+    if(c)return trimLen(c[1],20);
+    return '引文';
+  }
+  if(f){
+    if(/^according to$/i.test(f.word))return trimLen(s.slice(f.idx+f.word.length).split(/[,，]/)[0]||'',30);
+    if(/^it (?:is|was)\b/i.test(f.word))return '传闻／公论';
+    if(/^(?:据说|有人认为|普遍认为|一般认为|通常认为|有人说)/.test(f.word))return f.word+'／公论';
+    if(/^据/.test(f.word))return f.word.replace(/^据/,'').replace(/(?:称|说|报道|统计)$/,'');
+    return cleanLead(s.slice(0,f.idx).split(/[,，;；]/)[0]);
+  }
+  let t=s.replace(/^["“‘'「『—–\-]+/,'');
+  if(/[?？]/.test(s)||/^(?:how|why|what|whether|who|where|when|难道|为什么|是否|如何|什么)\b/i.test(t))return '发问者（未具名）';
+  if(/^(?:and|but|or|for|nor|yet|so)\s+(?:only|too|quite|very|not|no|in|on|at|by|with|as|when|while|after|before|during)\b/i.test(t))return '叙述者／未具名';
+  const be=first(/\b(?:is|are|was|were|has|have|had|must|should|would|could|might|seems|appears|remains|becomes|means|shows|suggests)\b/i,t);
+  const cut=be?be.index:/[一-龥]/.test(t)?Math.min(t.length,20):Math.min(t.length,60);
+  return cleanLead(t.slice(0,cut));
+}
+function contentOf(s,f,source,type){
+  if(type==='引述'){const m=s.match(QUOTED);if(m)return trimLen(m[0].replace(/^["“'‘「『]|["”'’」』]$/g,''),90);}
+  if(f){
+    if(/^according to$/i.test(f.word)){
+      const parts=s.slice(f.idx+f.word.length).split(/[,，]/);
+      return trimLen(parts.length>1?parts.slice(1).join(','):parts[0],90);
+    }
+    let rest=s.slice(f.idx+f.word.length).replace(/^[,\s，:：、]/,'');
+    rest=rest.replace(/^(?:that|whether|if|what|how|why|to|of|about|on|in)\b\s*/i,'')
+             .replace(/^(?:是|说|道|称|云|曰|所)\s*/,'').replace(/^[,\s，:：、]/,'');
+    if(rest.length<=3){
+      const parts=s.slice(f.idx+f.word.length).split(/[,，]/);
+      if(parts.length>1)rest=parts.slice(1).join(',');
+    }
+    if(rest.length>1)return trimLen(rest.split(/[,，;；]/)[0],90);
+  }
+  let rest=source&&s.indexOf(source)===0?s.slice(source.length):s;
+  rest=String(rest).replace(/^[,\s，:：、]/,'').replace(/^\b(?:is|are|was|were|has|have|had|must|should|would|could|might|that|whether|to|of|about|on)\b\s*/i,'').replace(/^(?:是|为|在于|对|把|将)\s*/,'');
+  return trimLen(rest.split(/[,，;；]/)[0],90)||trimLen(s,90);
+}
+const EN_TOPIC=/\b(?:expediency|merit|opinion|opinions|notions|plan|match|difference|influence|passion|duties|truth|prospects|birth|connexions|property|income|question|matter|issue|safeguard|solitude|ignorance|companion|knowledge|world|home|scheme|policy|claim|funding|data|estimate|report|book|novel|text|narrator|character|view|argument|judgment|reform|burden|proposal|theory|method|evidence|standard|conclusion)\b/i;
+const ZH_TOPIC=/(?:方案|改革|负担|政策|词语|词|视角|判断|亲事|叙述者|人物|文本|观点|问题|争议|计划|数据|结果|影响|关系|边界|话语|引语|态度|立场|结论|证据|标准|方法|自由间接引语|局限|差异|实施|秋季|家长|区域)/;
+const VF=/^(?:is|are|was|were|has|have|had|would|could|should|might|must|did|does|do|ignore|ignored|remained|seems|became|blurs|reduce|exposes|states|never|not|too|very|quite|only|and|but|or|of|in|on|to|for|with|from|by|at|as)$/i;
+function cleanNP(np){
+  const p=np.split(/\s+/),keep=[];
+  for(let i=1;i<p.length;i++){if(VF.test(p[i]))break;keep.push(p[i]);}
+  return p[0]+(keep.length?' '+keep.join(' '):'');
+}
+function topicOf(c){
+  if(!c||!/[^\s]/.test(c))return '未指明';
+  let x=String(c).replace(/^(?:why|how|what|whether|who|where|when|难道|为什么|是否|如何|什么|谁|哪里)\s+(?:did|does|do|is|are|was|were|would|could|should)?\s*/i,'').trim();
+  if(!x)x=c;
+  const named=x.match(/(?:Mr|Mrs|Miss|Dr|Prof)\.\s*[A-Z][a-z]+/)||x.match(/\b[A-Z][a-z]{2,}\b/);
+  if(named&&!/^(?:Why|How|What|Whether|Who|Where|When|And|But|The|This|That|It|She|He|They|In|On|At|As|For|Many|Some)$/i.test(named[0]))return named[0];
+  const z=x.match(ZH_TOPIC);
+  if(z){const lead=x.slice(Math.max(0,z.index-3),z.index).match(/(?:这|该|其|此|新|旧|多数|这项|上述|某|一个)$/);return trimLen((lead?lead[0]:'')+z[0],20);}
+  const e=x.match(EN_TOPIC);
+  if(e){const pre=x.slice(0,e.index).match(/\b(?:the|this|that|these|those|a|an|new|old|main|central|our|their)\s+(?:new|old|main|central)?\s*$/i);return trimLen((pre?pre[0]:'')+e[0],30);}
+  const np=x.match(/\b(?:the|a|an|this|that)\s+([a-z]+(?:\s+[a-z]+){0,2})/i);
+  if(np)return trimLen(cleanNP(np[0]),30);
+  return trimLen(x,18);
+}
+function highlight(s,words){
+  const list=[...new Set(words.filter(w=>w.length>=2&&w!=='?').map(q))];
+  if(!list.length)return esc(s);
+  return esc(s).replace(new RegExp(list.join('|'),'gi'),'<mark>$&</mark>');
+}
+
+const $=id=>document.getElementById(id);
+const VERDICTS=['叙述者','人物','公论','引文','存疑'];
+// 将自由短语归一为议题词，避免同一指向散为多行
+function canon(t,c){
+  let s=String(t||'').trim();
+  const body=String(c||'');
+  if(!s||s==='未指明')return '未指明';
+  const z=s.match(ZH_TOPIC)||body.match(ZH_TOPIC);
+  if(z)return z[0];
+  const e=s.match(EN_TOPIC)||body.match(EN_TOPIC);
+  if(e)return e[0].toLowerCase();
+  s=s.replace(/^(?:the|a|an|this|that|these|those|and|but|only|too|quite|very|not|no)\s+/gi,'').trim();
+  const w=s.split(/\s+/).filter(Boolean);
+  if(!w.length)return '未指明';
+  if(/^(it|its|she|he|they|there|this|that|one|what|how|why|and|of|in|on|to|for|was|were|is|are|had|has|have|not|likely|palpably|desirable)$/i.test(w[0]))return '未指明';
+  return w.slice(0,2).join(' ').toLowerCase().replace(/[.,;:]+$/,'');
+}
+let sources=[],rows=[],verdicts={},cell=null,micRec=null,timer=null;
+let sid=0;
+
+function addSource(name,text){
+  text=String(text||'').trim();
+  if(!text)return;
+  sources.push({id:++sid,name:name,text:text});
+  rebuild();
+}
+function rebuild(){
+  const old=rows;
+  rows=[];
+  sources.forEach(s=>{
+    sentences(s.text).forEach((raw,i)=>{
+      const sig=signals(raw),f=frameAt(raw),type=typeOf(raw,sig);
+      if(!QUOTED.test(raw)&&!f&&!sig.length)return;
+      const source=subjectOf(raw,f)||(QUESTION.test(raw)?'发问者（未具名）':'叙述者／未具名');
+      const content=contentOf(raw,f,source,type);
+      const key=s.id+':'+i;
+      rows.push({sid:s.id,name:s.name,no:i+1,raw:raw,type:type,sig:sig,source:source,
+        content:content,topicRaw:topicOf(content),target:canon(topicOf(content),content),verdict:verdicts[key]||''});
+    });
+  });
+  $('cmsg').textContent=sources.length?`语料来源 ${sources.length} 份｜话语 ${rows.length} 条`:'';
+  drawSources();drawMap();drawRows();
+}
+function drawSources(){
+  const cnt={};rows.forEach(r=>cnt[r.sid]=(cnt[r.sid]||0)+1);
+  $('srcList').innerHTML=sources.length?sources.map(s=>
+    `<span class="pill" data-s="${s.id}">${esc(s.name)} ${cnt[s.id]||0} <b data-x="${s.id}">×</b></span>`).join(''):
+    '<span class="note">尚无语料来源；可粘贴文本、导入文件或使用语音录入。</span>';
+  $('srcList').querySelectorAll('[data-x]').forEach(el=>el.onclick=e=>{
+    e.stopPropagation();const id=+el.dataset.x;sources=sources.filter(s=>s.id!==id);
+    Object.keys(verdicts).forEach(k=>{if(k.startsWith(id+':'))delete verdicts[k];});
+    cell=null;rebuild();
+  });
+  $('srcList').querySelectorAll('.pill').forEach(el=>el.onclick=()=>{
+    const id=+el.dataset.s;cell=cell&&cell.sid===id&&!cell.target?null:{sid:id,target:''};drawMap();drawRows();
+  });
+}
+function drawMap(){
+  const tg={};rows.forEach(r=>tg[r.target]=(tg[r.target]||0)+1);
+  const keys=Object.keys(tg).sort((a,b)=>tg[b]-tg[a]).slice(0,14);
+  const byCell={};rows.forEach(r=>{const k=r.target+'|'+r.sid;byCell[k]=(byCell[k]||0)+1;});
+  const heads=`<tr><th style="min-width:150px">指向</th>${sources.map(s=>`<th>${esc(s.name)}</th>`).join('')}<th>合计</th></tr>`;
+  const cross=Object.keys(byCell).filter(k=>byCell[k]>0).reduce((m,k)=>{
+    const t=k.split('|')[0];m[t]=(m[t]||0)+1;return m;},{});
+  const body=keys.length?keys.map(k=>{
+    let sum=0;
+    const tds=sources.map(s=>{
+      const n=byCell[k+'|'+s.id]||0;sum+=n;
+      const on=cell&&cell.target===k&&cell.sid===s.id;
+      return `<td class="cell ${n?'':'zero'} ${on?'on':''}" data-k="${esc(k)}" data-s="${s.id}">${n||'·'}</td>`;
+    }).join('');
+    return `<tr><td class="tgt">${cross[k]>1?'★ ':''}${esc(trimLen(k,26))}</td>${tds}<td class="n"><b>${sum}</b></td></tr>`;
+  }).join(''):'<tr><td colspan="'+(sources.length+2)+'" class="note">暂无话语记录；请先添加语料来源。</td></tr>';
+  $('mapTable').innerHTML='<thead>'+heads+'</thead><tbody>'+body+'</tbody>';
+  $('mapTable').querySelectorAll('td.cell').forEach(el=>el.onclick=()=>{
+    const k=el.dataset.k,s=+el.dataset.s;
+    cell=(cell&&cell.target===k&&cell.sid===s)?null:{target:k,sid:s};
+    drawMap();drawRows();
+  });
+  const unsure=rows.filter(r=>!r.verdict).length;
+  const vd={};VERDICTS.forEach(v=>vd[v]=0);rows.forEach(r=>{if(r.verdict)vd[r.verdict]++;});
+  const total=rows.length||1;
+  const crossN=keys.filter(t=>cross[t]>1).length;
+  $('stats').innerHTML=`<span>语料来源 <b>${sources.length}</b></span><span>话语 <b>${rows.length}</b></span>`+
+    `<span>指向类别 <b>${Object.keys(tg).length}</b></span><span>跨来源指向 <b>${crossN}</b></span><span>待裁定 <b>${unsure}</b></span>`+
+    VERDICTS.map(v=>`<span style="min-width:96px">${v} ${vd[v]}<div class="bar"><i class="${v==='存疑'?'w':''}" style="width:${vd[v]/total*100}%"></i></div></span>`).join('');
+  $('cellMsg').textContent=cell?`当前筛选：指向＝${cell.target||'（全部指向）'}；来源＝${(sources.find(s=>s.id===cell.sid)||{}).name||''}（再次点击取消）`:'';
+}
+function shown(){
+  return rows.filter(r=>(!cell||r.sid===cell.sid)&&(!cell||!cell.target||r.target===cell.target))
+             .filter(r=>!$('onlyUnsure').checked||!r.verdict);
+}
+function drawRows(){
+  const show=shown();
+  $('count').textContent=`${show.length} / ${rows.length}`;
+  $('tbody').innerHTML=show.length?show.map(r=>{
+    const i=rows.indexOf(r);
+    return `<tr><td class="note">${esc(trimLen(r.name,18))}</td><td class="n">${r.no}</td>
+      <td><span class="tag">${r.type}</span></td><td class="src">${esc(r.source)}</td>
+      <td>${esc(r.content)}</td><td class="tgt">${esc(r.target)}</td>
+      <td><select data-i="${i}" style="max-width:96px;padding:2px 4px;font-size:11.5px"><option value="">—</option>`+
+      VERDICTS.map(v=>`<option value="${v}" ${r.verdict===v?'selected':''}>${v}</option>`).join('')+`</select></td>
+      <td class="txt">${highlight(r.raw,r.sig)}${r.sig.length?'<span class="clue">'+esc(r.sig.join(' / '))+'</span>':''}</td></tr>`;
+  }).join(''):'<tr><td colspan="8" class="note">无匹配记录。</td></tr>';
+  $('tbody').querySelectorAll('select').forEach(el=>el.onchange=()=>{
+    const r=rows[+el.dataset.i];r.verdict=el.value;verdicts[r.sid+':'+(r.no-1)]=el.value;
+    drawMap();drawRows();
+  });
+  $('preview').textContent='# 话语地图\n'+(show.length?show.map(r=>
+    `- ${r.name} ${r.no}｜${r.type}｜发出者：${r.source}｜话语内容：${r.content}｜指向：${r.target}${r.verdict?'｜人工裁定：'+r.verdict:''}\n  ${r.raw}`).join('\n'):'');
+}
+function csvCell(s){return '"'+String(s==null?'':s).replace(/"/g,'""')+'"';}
+function exportCSV(){
+  const head=['来源','句序','类型','发出者','话语内容','指向','人工裁定','原句'];
+  const lines=[head.map(csvCell).join(',')].concat(rows.map(r=>[r.name,r.no,r.type,r.source,r.content,r.target,r.verdict,r.raw].map(csvCell).join(',')));
+  const blob=new Blob(['\ufeff'+lines.join('\r\n')],{type:'text/csv;charset=utf-8'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='话语地图_语料.csv';a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+function mic(){
+  if(micRec){micRec.stop();micRec=null;$('cmsg').textContent='语音录入已终止';return;}
+  const R=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!R){$('cmsg').textContent='当前浏览器不支持 Web Speech API；请改用文本粘贴或文件导入';return;}
+  const r=new R();r.lang='en-US';r.continuous=true;r.interimResults=false;
+  let buf='';
+  r.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++)if(e.results[i].isFinal)buf+=e.results[i][0].transcript+' ';};
+  r.onerror=e=>{$('cmsg').textContent='语音录入失败：'+e.error;micRec=null;};
+  r.onend=()=>{micRec=null;if(buf.trim())addSource('语音录入 '+new Date().toLocaleTimeString(),buf.trim());};
+  r.start();micRec=r;$('cmsg').textContent='语音录入中；再次点击终止';
+}
+function build(){
+  const examples=DATA.passages.concat(DATA.extras||[]);
+  $('passage').innerHTML='<option value="">添加示例语料</option>'+examples.map((p,i)=>`<option value="${i}">${esc(p.label)}</option>`).join('');
+  $('passage').onchange=e=>{if(e.target.value==='')return;const p=examples[+e.target.value];addSource(p.label,p.text);e.target.value='';};
+  $('add').onclick=()=>{const t=$('input').value.trim();if(!t)return;addSource('粘贴文本 '+(sources.length+1),t);$('input').value='';};
+  $('files').onchange=e=>{
+    const fs=[...e.target.files];let left=fs.length;
+    if(!left)return;
+    fs.forEach(f=>{const rd=new FileReader();rd.onload=()=>{addSource(f.name,rd.result);if(!--left)$('cmsg').textContent=`已导入文件 ${fs.length} 份`;};rd.readAsText(f,'utf-8');});
+    e.target.value='';
+  };
+  $('mic').onclick=mic;
+  $('onlyUnsure').onchange=drawRows;
+  $('csv').onclick=exportCSV;
+  $('md').onclick=()=>{navigator.clipboard.writeText($('preview').textContent).then(()=>{$('md').textContent='已复制';setTimeout(()=>$('md').textContent='复制 Markdown',1200);});};
+  [DATA.passages.find(p=>p.id==='emma_4'),DATA.passages.find(p=>p.id==='middlemarch_1')]
+    .concat(DATA.extras||[]).filter(Boolean).forEach(p=>addSource(p.label,p.text));
+}
+build();
+</script>
+</body>
+</html>
