@@ -6,7 +6,7 @@
 
 ## 用法
 
-双击 `index.html`（单文件、零第三方依赖、离线可用）。
+在浏览器打开 https://timing-t.github.io/discourse-matcher/ ，或双击 `index.html`（单文件、零第三方依赖、离线可用）。
 
 - **语料来源**：粘贴文本后单击「添加来源」；批量导入 `.txt/.md/.csv/.html` 文件；或单击「语音录入」（Web Speech API，不支持时改用文本粘贴或文件导入）。下拉提供 7 段公版示例与一段课堂讨论示例语料。
 - **交叉分布**：行＝指向，列＝语料来源，格内为频次；★ 表示该指向见于多个来源；单击频次回链对应原句。上方列出语料来源数、话语数、指向类别数、跨来源指向数与待裁定数。
@@ -17,17 +17,11 @@
 
 | 文件 | 说明 |
 |---|---|
-| `index.html` | 可运行程序，内嵌全部逻辑与示例语料 |
-| `map.py` | 生成脚本：多来源管理、议题归一、交叉分布、人工裁定、CSV 导出 |
-| `discourse.py` | 判定内核：分句、框架词、发出者／话语内容／指向抽取；`map.py` 直接复用 |
-| `corpus.py` | 7 段 Project Gutenberg 公版示例语料 |
-| `说明.md` | 一页使用说明 |
-| `examples/demo_export.md` | 导出结果样例 |
-
-`python map.py` 可独立重生成 `index.html`（Python 3，仅标准库）。
+| `index.html` | 可运行程序。单文件 HTML，内嵌判定逻辑、界面与示例语料；无需安装或构建 |
+| `README.md` | 仓库说明：项目简介、功能、运行说明与网站网址 |
 
 ## 网站网址
 
-在线预览：https://discourse-matcher.app.workbuddy.host/?sharecode=3NG53UT4ZZ
+GitHub Pages：https://timing-t.github.io/discourse-matcher/
 
 GitHub 仓库：https://github.com/timing-t/discourse-matcher
